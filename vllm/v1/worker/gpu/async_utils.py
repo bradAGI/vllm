@@ -383,6 +383,16 @@ def new_d2h_stream(device: torch.device | int | None = None) -> torch.Stream:
     first (see `conf_compute_utils.new_external_d2h_stream()`).
     """
     if not current_platform.is_confidential_compute():
+        if current_platform.is_rocm():
+            from vllm.platforms.rocm import on_rdna4
+
+            # On RDNA 4 (gfx1200/gfx1201), ROCclr places a newly allocated
+            # stream on its own hardware queue; wait_stream() across queues
+            # adds ~10 us per kernel boundary in the decode graph (#69742).
+            # Reusing the current compute stream keeps D2H copies on the same
+            # hardware queue without requiring GPU_MAX_HW_QUEUES=1.
+            if on_rdna4():
+                return torch.accelerator.current_stream(device)
         return torch.Stream(device)
     from vllm.v1.conf_compute_utils import new_external_d2h_stream
 
